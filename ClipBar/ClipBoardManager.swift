@@ -23,11 +23,13 @@ struct ClipboardItem: Identifiable, Equatable {
 
 class ClipboardManager: ObservableObject {
     @Published var history: [ClipboardItem] = []
-    private let pasteboard = NSPasteboard.general
-    private var lastChangeCount = NSPasteboard.general.changeCount
+    private let pasteboard: NSPasteboard
+    private var lastChangeCount: Int
     private var timer: AnyCancellable?
 
-    init() {
+    init(pasteboard: NSPasteboard = .general) {
+        self.pasteboard = pasteboard
+        lastChangeCount = pasteboard.changeCount
         timer = Timer.publish(every: 0.5, on: .main, in: .common)
             .autoconnect()
             .sink { [weak self] _ in
@@ -62,14 +64,26 @@ class ClipboardManager: ObservableObject {
         }
     }
 
-    func copyToClipboard(_ item: ClipboardItem) {
+    @discardableResult
+    func copyToClipboard(_ item: ClipboardItem) -> Bool {
+        let fileURL = item.isFile ? URL(string: item.value) : nil
+        return writeToClipboard(item.value, fileURL: fileURL)
+    }
+
+    func copyToClipboard(_ text: String) -> Bool {
+        writeToClipboard(text, fileURL: nil)
+    }
+
+    private func writeToClipboard(_ text: String, fileURL: URL?) -> Bool {
         pasteboard.clearContents()
-        if item.isFile, let url = URL(string: item.value) {
-            pasteboard.writeObjects([url as NSURL])
+        let copied: Bool
+        if let fileURL {
+            copied = pasteboard.writeObjects([fileURL as NSURL])
         } else {
-            pasteboard.setString(item.value, forType: .string)
+            copied = pasteboard.setString(text, forType: .string)
         }
         lastChangeCount = pasteboard.changeCount
+        return copied
     }
 
     func deleteItem(_ item: ClipboardItem) {
